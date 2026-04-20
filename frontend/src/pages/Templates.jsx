@@ -1,309 +1,354 @@
 import { useEffect, useState } from "react";
-import toast from "react-hot-toast";
-import "./Templates.css";
+import API from "../api/api";
 
 export default function Templates() {
   const [templates, setTemplates] = useState([]);
-  const [showForm, setShowForm] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [editingId, setEditingId] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
 
   const [form, setForm] = useState({
     name: "",
-    type: "birthday",
+    type: "",
     subject: "",
-    htmlContent: "",
+    content: "",
   });
-
-  const API_BASE = "http://localhost:5000";
-
-  const loadTemplates = async () => {
-    try {
-      const res = await fetch(`${API_BASE}/api/templates`);
-      const data = await res.json();
-      setTemplates(Array.isArray(data) ? data : []);
-    } catch (err) {
-      console.error("LOAD TEMPLATES ERROR:", err);
-      setTemplates([]);
-      toast.error("Failed to load templates");
-    }
-  };
 
   useEffect(() => {
     loadTemplates();
   }, []);
 
-  const handleChange = (e) => {
-    const { name, value } = e.target;
+  const loadTemplates = async () => {
+    try {
+      setLoading(true);
+      setError("");
 
+      const res = await API.get("/api/templates");
+      setTemplates(Array.isArray(res.data?.data) ? res.data.data : []);
+    } catch (err) {
+      console.error("LOAD TEMPLATES ERROR:", err);
+      setError(err?.response?.data?.error || "Failed to load templates");
+      setTemplates([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleChange = (e) => {
     setForm((prev) => ({
       ...prev,
-      [name]: name === "type" ? value.toLowerCase() : value,
+      [e.target.name]: e.target.value,
     }));
   };
 
   const resetForm = () => {
     setForm({
       name: "",
-      type: "birthday",
+      type: "",
       subject: "",
-      htmlContent: "",
+      content: "",
     });
-    setEditingId(null);
   };
 
-  const handleToggleForm = () => {
-    if (showForm) {
-      resetForm();
-    }
-    setShowForm(!showForm);
-  };
-
-  const handleEdit = (template) => {
-    setEditingId(template.id);
-    setForm({
-      name: template.name || "",
-      type: (template.type || "birthday").toLowerCase(),
-      subject: template.subject || "",
-      htmlContent: template.content || "",
-    });
-    setShowForm(true);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-    toast.success("Template loaded for editing");
-  };
-
-  const handleDelete = async (id) => {
-    const confirmDelete = window.confirm(
-      "Are you sure you want to delete this template?"
-    );
-    if (!confirmDelete) return;
-
-    try {
-      const res = await fetch(`${API_BASE}/api/templates/${id}`, {
-        method: "DELETE",
-      });
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to delete template");
-      }
-
-      if (editingId === id) {
-        resetForm();
-        setShowForm(false);
-      }
-
-      await loadTemplates();
-      toast.success("Template deleted successfully");
-    } catch (err) {
-      console.error("DELETE TEMPLATE ERROR:", err);
-      toast.error(err.message || "Failed to delete template");
-    }
-  };
-
-  const handleCancelEdit = () => {
-    resetForm();
-    setShowForm(false);
-  };
-
-  const handleSubmit = async (e) => {
+  const handleCreateTemplate = async (e) => {
     e.preventDefault();
 
-    if (!form.name || !form.type || !form.subject || !form.htmlContent) {
-      toast.error("Please fill all fields");
-      return;
-    }
-
     try {
-      setLoading(true);
-
-      const url = editingId
-        ? `${API_BASE}/api/templates/${editingId}`
-        : `${API_BASE}/api/templates`;
-
-      const method = editingId ? "PUT" : "POST";
+      setError("");
+      setSuccess("");
 
       const payload = {
         name: form.name.trim(),
-        type: form.type.toLowerCase().trim(),
+        type: form.type.trim(),
         subject: form.subject.trim(),
-        content: form.htmlContent.trim(),
+        content: form.content.trim(),
       };
 
-      const res = await fetch(url, {
-        method,
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(payload),
-      });
+      const res = await API.post("/api/templates", payload);
 
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to save template");
-      }
-
+      setSuccess(res?.data?.message || "Template created successfully");
       resetForm();
-      setShowForm(false);
       await loadTemplates();
-
-      toast.success(
-        editingId ? "Template updated successfully" : "Template created successfully"
-      );
     } catch (err) {
-      console.error("SAVE TEMPLATE ERROR:", err);
-      toast.error(err.message || "Failed to save template");
-    } finally {
-      setLoading(false);
+      console.error("CREATE TEMPLATE ERROR:", err);
+      setError(err?.response?.data?.error || "Failed to create template");
+    }
+  };
+
+  const handleDeleteTemplate = async (id) => {
+    try {
+      setError("");
+      setSuccess("");
+
+      const res = await API.delete(`/api/templates/${id}`);
+
+      setSuccess(res?.data?.message || "Template deleted successfully");
+      await loadTemplates();
+    } catch (err) {
+      console.error("DELETE TEMPLATE ERROR:", err);
+      setError(err?.response?.data?.error || "Failed to delete template");
     }
   };
 
   return (
-    <div className="templates-page">
-      <div className="templates-card">
-        <div className="templates-header">
-          <div>
-            <h1>Templates</h1>
-            <p>Manage email templates for automated greetings and messages.</p>
-          </div>
+    <div style={styles.page}>
+      <div style={styles.container}>
+        <div style={styles.card}>
+          <h1 style={styles.heading}>Templates</h1>
+          <p style={styles.subHeading}>
+            Create and manage reusable email templates
+          </p>
 
-          <button
-            type="button"
-            className="new-template-btn"
-            onClick={handleToggleForm}
-          >
-            {showForm ? "Close Form" : "+ New Template"}
-          </button>
+          {error ? <div style={styles.errorBox}>{error}</div> : null}
+          {success ? <div style={styles.successBox}>{success}</div> : null}
+
+          <form onSubmit={handleCreateTemplate} style={styles.form}>
+            <input
+              type="text"
+              name="name"
+              placeholder="Template Name"
+              value={form.name}
+              onChange={handleChange}
+              style={styles.input}
+              required
+            />
+
+            <input
+              type="text"
+              name="type"
+              placeholder="Template Type (example: birthday, anniversary)"
+              value={form.type}
+              onChange={handleChange}
+              style={styles.input}
+              required
+            />
+
+            <input
+              type="text"
+              name="subject"
+              placeholder="Email Subject"
+              value={form.subject}
+              onChange={handleChange}
+              style={styles.input}
+              required
+            />
+
+            <textarea
+              name="content"
+              placeholder="Template Content"
+              value={form.content}
+              onChange={handleChange}
+              style={styles.textarea}
+              required
+            />
+
+            <button type="submit" style={styles.createBtn}>
+              Create Template
+            </button>
+          </form>
         </div>
 
-        {showForm && (
-          <form className="template-form" onSubmit={handleSubmit}>
-            <div className="template-row">
-              <div className="form-group">
-                <label>Template Name</label>
-                <input
-                  type="text"
-                  name="name"
-                  placeholder="Enter template name"
-                  value={form.name}
-                  onChange={handleChange}
-                />
-              </div>
+        <div style={styles.card}>
+          <h2 style={styles.sectionTitle}>Saved Templates</h2>
 
-              <div className="form-group">
-                <label>Template Type</label>
-                <select
-                  name="type"
-                  value={form.type}
-                  onChange={handleChange}
-                >
-                  <option value="birthday">Birthday</option>
-                  <option value="anniversary">Anniversary</option>
-                  <option value="welcome">Welcome</option>
-                  <option value="festival">Festival</option>
-                  <option value="event">Event</option>
-                </select>
-              </div>
+          {loading ? (
+            <p style={styles.emptyText}>Loading templates...</p>
+          ) : templates.length === 0 ? (
+            <p style={styles.emptyText}>No templates created.</p>
+          ) : (
+            <div style={styles.listWrap}>
+              {templates.map((template) => (
+                <div key={template.id} style={styles.templateCard}>
+                  <div style={styles.templateTop}>
+                    <div>
+                      <h3 style={styles.templateName}>{template.name}</h3>
+                      <p style={styles.templateType}>Type: {template.type}</p>
+                    </div>
+
+                    <button
+                      style={styles.deleteBtn}
+                      onClick={() => handleDeleteTemplate(template.id)}
+                    >
+                      Delete
+                    </button>
+                  </div>
+
+                  <div style={styles.templateBlock}>
+                    <strong>Subject:</strong> {template.subject}
+                  </div>
+
+                  <div style={styles.templateContent}>
+                    <strong>Content:</strong>
+                    <div style={styles.contentBox}>{template.content}</div>
+                  </div>
+                </div>
+              ))}
             </div>
-
-            <div className="form-group full-width">
-              <label>Email Subject</label>
-              <input
-                type="text"
-                name="subject"
-                placeholder="Enter email subject"
-                value={form.subject}
-                onChange={handleChange}
-              />
-            </div>
-
-            <div className="form-group full-width">
-              <label>HTML Content</label>
-              <textarea
-                name="htmlContent"
-                placeholder="Write your email template content here..."
-                value={form.htmlContent}
-                onChange={handleChange}
-                rows="8"
-              />
-            </div>
-
-            <div className="template-action-row">
-              <button type="submit" className="submit-btn" disabled={loading}>
-                {loading
-                  ? "Saving..."
-                  : editingId
-                  ? "Update Template"
-                  : "Create Template"}
-              </button>
-
-              {editingId && (
-                <button
-                  type="button"
-                  className="cancel-btn"
-                  onClick={handleCancelEdit}
-                >
-                  Cancel
-                </button>
-              )}
-            </div>
-          </form>
-        )}
-      </div>
-
-      <div className="templates-list-card">
-        <h2>Saved Templates</h2>
-
-        {templates.length === 0 ? (
-          <p className="empty-text">No templates created.</p>
-        ) : (
-          <div className="table-wrapper">
-            <table className="templates-table">
-              <thead>
-                <tr>
-                  <th>ID</th>
-                  <th>Template Name</th>
-                  <th>Type</th>
-                  <th>Subject</th>
-                  <th>Content</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {templates.map((template) => (
-                  <tr key={template.id}>
-                    <td>{template.id}</td>
-                    <td>{template.name || "-"}</td>
-                    <td>{template.type || "-"}</td>
-                    <td>{template.subject || "-"}</td>
-                    <td>{template.content || "-"}</td>
-                    <td>
-                      <div className="template-table-actions">
-                        <button
-                          type="button"
-                          className="edit-btn"
-                          onClick={() => handleEdit(template)}
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          className="delete-btn"
-                          onClick={() => handleDelete(template.id)}
-                        >
-                          Delete
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+          )}
+        </div>
       </div>
     </div>
   );
 }
+
+const styles = {
+  page: {
+    padding: "20px",
+    background: "#f6f3ed",
+    minHeight: "100vh",
+    width: "100%",
+    overflowX: "hidden",
+    boxSizing: "border-box",
+  },
+  container: {
+    width: "100%",
+    maxWidth: "100%",
+    boxSizing: "border-box",
+  },
+  card: {
+    background: "#fffdf9",
+    border: "1px solid #e7d7bf",
+    borderRadius: "22px",
+    padding: "24px",
+    boxShadow: "0 8px 24px rgba(0,0,0,0.05)",
+    marginBottom: "22px",
+  },
+  heading: {
+    margin: 0,
+    fontSize: "34px",
+    color: "#3a2818",
+    fontWeight: 800,
+  },
+  subHeading: {
+    margin: "8px 0 18px",
+    fontSize: "16px",
+    color: "#7a6857",
+  },
+  sectionTitle: {
+    margin: "0 0 18px",
+    fontSize: "24px",
+    color: "#3a2818",
+    fontWeight: 800,
+  },
+  errorBox: {
+    background: "#c92525",
+    color: "#fff",
+    padding: "14px 18px",
+    borderRadius: "14px",
+    fontSize: "16px",
+    fontWeight: 700,
+    marginBottom: "16px",
+  },
+  successBox: {
+    background: "#188754",
+    color: "#fff",
+    padding: "14px 18px",
+    borderRadius: "14px",
+    fontSize: "16px",
+    fontWeight: 700,
+    marginBottom: "16px",
+  },
+  form: {
+    display: "grid",
+    gap: "14px",
+  },
+  input: {
+    width: "100%",
+    height: "50px",
+    borderRadius: "14px",
+    border: "1px solid #d8c3a3",
+    padding: "0 16px",
+    fontSize: "16px",
+    outline: "none",
+    background: "#fff",
+    boxSizing: "border-box",
+  },
+  textarea: {
+    width: "100%",
+    minHeight: "220px",
+    borderRadius: "16px",
+    border: "1px solid #d8c3a3",
+    padding: "16px",
+    fontSize: "16px",
+    outline: "none",
+    resize: "vertical",
+    background: "#fff",
+    boxSizing: "border-box",
+    lineHeight: 1.5,
+  },
+  createBtn: {
+    width: "100%",
+    height: "56px",
+    border: "none",
+    borderRadius: "16px",
+    background: "#b7862d",
+    color: "#fff",
+    fontSize: "18px",
+    fontWeight: 800,
+    cursor: "pointer",
+  },
+  emptyText: {
+    margin: 0,
+    fontSize: "16px",
+    color: "#8a7a68",
+  },
+  listWrap: {
+    display: "grid",
+    gap: "16px",
+  },
+  templateCard: {
+    border: "1px solid #eadcc3",
+    borderRadius: "18px",
+    padding: "18px",
+    background: "#fff",
+  },
+  templateTop: {
+    display: "flex",
+    justifyContent: "space-between",
+    gap: "12px",
+    alignItems: "flex-start",
+    flexWrap: "wrap",
+    marginBottom: "14px",
+  },
+  templateName: {
+    margin: 0,
+    fontSize: "20px",
+    color: "#342315",
+    fontWeight: 800,
+  },
+  templateType: {
+    margin: "6px 0 0",
+    fontSize: "14px",
+    color: "#8b6a3d",
+    fontWeight: 600,
+  },
+  templateBlock: {
+    fontSize: "15px",
+    color: "#3d2b1f",
+    marginBottom: "12px",
+    lineHeight: 1.5,
+  },
+  templateContent: {
+    fontSize: "15px",
+    color: "#3d2b1f",
+    lineHeight: 1.5,
+  },
+  contentBox: {
+    marginTop: "8px",
+    padding: "14px",
+    borderRadius: "12px",
+    background: "#faf6ef",
+    border: "1px solid #eadcc3",
+    whiteSpace: "pre-wrap",
+  },
+  deleteBtn: {
+    border: "none",
+    borderRadius: "10px",
+    padding: "10px 14px",
+    background: "#dc3545",
+    color: "#fff",
+    fontSize: "13px",
+    fontWeight: 700,
+    cursor: "pointer",
+  },
+};

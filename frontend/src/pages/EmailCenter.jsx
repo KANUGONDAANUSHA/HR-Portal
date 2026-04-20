@@ -1,290 +1,241 @@
-import { useEffect, useState } from "react";
-import toast from "react-hot-toast";
-import "./EmailCenter.css";
+import { useState } from "react";
+import API from "../api/api";
 
 export default function EmailCenter() {
-  const [templates, setTemplates] = useState([]);
-  const [employees, setEmployees] = useState([]);
-  const [loading, setLoading] = useState(false);
-
   const [form, setForm] = useState({
     to: "",
-    employeeId: "",
-    templateType: "",
     subject: "",
     message: "",
+    scheduledAt: "",
   });
 
-  const API_BASE = "http://localhost:5000";
-
-  useEffect(() => {
-    loadTemplates();
-    loadEmployees();
-  }, []);
-
-  const loadTemplates = async () => {
-    try {
-      const res = await fetch(`${API_BASE}/api/templates`);
-      const data = await res.json();
-      setTemplates(Array.isArray(data) ? data : []);
-    } catch (error) {
-      console.error("LOAD TEMPLATES ERROR:", error);
-      toast.error("Failed to load templates");
-    }
-  };
-
-  const loadEmployees = async () => {
-    try {
-      const res = await fetch(`${API_BASE}/api/employees`);
-      const data = await res.json();
-      setEmployees(Array.isArray(data) ? data : []);
-    } catch (error) {
-      console.error("LOAD EMPLOYEES ERROR:", error);
-      toast.error("Failed to load employees");
-    }
-  };
+  const [mode, setMode] = useState("send");
+  const [loading, setLoading] = useState(false);
+  const [msg, setMsg] = useState("");
+  const [isError, setIsError] = useState(false);
 
   const handleChange = (e) => {
-    const { name, value } = e.target;
-
     setForm((prev) => ({
       ...prev,
-      [name]: value,
-    }));
-  };
-
-  const replaceTemplateVariables = (text, employee) => {
-    if (!text) return "";
-
-    const currentDate = new Date();
-    let years = "";
-
-    if (employee?.joiningDate) {
-      const joiningDate = new Date(employee.joiningDate);
-      let serviceYears = currentDate.getFullYear() - joiningDate.getFullYear();
-
-      const notCompletedYet =
-        currentDate.getMonth() < joiningDate.getMonth() ||
-        (currentDate.getMonth() === joiningDate.getMonth() &&
-          currentDate.getDate() < joiningDate.getDate());
-
-      if (notCompletedYet) {
-        serviceYears--;
-      }
-
-      years = serviceYears >= 0 ? serviceYears : "";
-    }
-
-    return text
-      .replace(/{{\s*name\s*}}/gi, employee?.name || "")
-      .replace(/{{\s*company\s*}}/gi, "Nambiar Builders")
-      .replace(/{{\s*years\s*}}/gi, String(years));
-  };
-
-  const handleEmployeeSelect = (e) => {
-    const employeeId = e.target.value;
-
-    const selectedEmployee = employees.find(
-      (emp) => String(emp.id) === String(employeeId)
-    );
-
-    setForm((prev) => ({
-      ...prev,
-      employeeId,
-      to: selectedEmployee?.email || "",
-    }));
-
-    if (selectedEmployee && form.templateType) {
-      const selectedTemplate = templates.find(
-        (tpl) => tpl.type === form.templateType
-      );
-
-      if (selectedTemplate) {
-        setForm((prev) => ({
-          ...prev,
-          employeeId,
-          to: selectedEmployee?.email || "",
-          subject: replaceTemplateVariables(
-            selectedTemplate.subject,
-            selectedEmployee
-          ),
-          message: replaceTemplateVariables(
-            selectedTemplate.content,
-            selectedEmployee
-          ),
-        }));
-      }
-    }
-  };
-
-  const handleTemplateSelect = (e) => {
-    const templateType = e.target.value;
-
-    const selectedTemplate = templates.find(
-      (template) => template.type === templateType
-    );
-
-    const selectedEmployee = employees.find(
-      (emp) => String(emp.id) === String(form.employeeId)
-    );
-
-    setForm((prev) => ({
-      ...prev,
-      templateType,
-      subject: selectedTemplate
-        ? replaceTemplateVariables(selectedTemplate.subject, selectedEmployee)
-        : "",
-      message: selectedTemplate
-        ? replaceTemplateVariables(selectedTemplate.content, selectedEmployee)
-        : "",
+      [e.target.name]: e.target.value,
     }));
   };
 
   const resetForm = () => {
     setForm({
       to: "",
-      employeeId: "",
-      templateType: "",
       subject: "",
       message: "",
+      scheduledAt: "",
     });
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    if (!form.to || !form.subject || !form.message) {
-      toast.error("Please fill all required fields");
-      return;
-    }
-
     try {
       setLoading(true);
+      setMsg("");
+      setIsError(false);
 
-      const res = await fetch(`${API_BASE}/api/email/send`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          to: form.to.trim(),
-          subject: form.subject.trim(),
-          message: form.message.trim(),
-          employeeId: form.employeeId || null,
-          templateType: form.templateType || null,
-        }),
-      });
+      if (mode === "send") {
+        const res = await API.post("/api/email/send", {
+          to: form.to,
+          subject: form.subject,
+          message: form.message,
+        });
 
-      const data = await res.json();
+        setMsg(res.data.message || "Email sent successfully");
+      } else {
+        const res = await API.post("/api/email/schedule", {
+          to: form.to,
+          subject: form.subject,
+          message: form.message,
+          scheduledAt: form.scheduledAt,
+        });
 
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to send email");
+        setMsg(
+          res.data.message ||
+            `Email scheduled successfully for ${form.scheduledAt}`
+        );
       }
 
-      toast.success("Email sent successfully");
       resetForm();
     } catch (error) {
-      console.error("SEND EMAIL ERROR:", error);
-      toast.error(error.message || "Failed to send email");
+      setIsError(true);
+      setMsg(error?.response?.data?.error || "Something went wrong");
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="email-center-page">
-      <div className="email-center-card">
-        <div className="email-center-header">
-          <div>
-            <h1>Email Center</h1>
-            <p>Send manual emails using saved templates.</p>
-          </div>
+    <div style={styles.page}>
+      <div style={styles.card}>
+        <h1 style={styles.heading}>Email Center</h1>
+
+        <div style={styles.modeWrap}>
+          <button
+            type="button"
+            onClick={() => setMode("send")}
+            style={{
+              ...styles.modeBtn,
+              ...(mode === "send" ? styles.activeBtn : {}),
+            }}
+          >
+            Send Now
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMode("schedule")}
+            style={{
+              ...styles.modeBtn,
+              ...(mode === "schedule" ? styles.activeBtn : {}),
+            }}
+          >
+            Schedule
+          </button>
         </div>
 
-        <form className="email-form" onSubmit={handleSubmit}>
-          <div className="email-row">
-            <div className="form-group">
-              <label>Select Employee</label>
-              <select
-                name="employeeId"
-                value={form.employeeId}
-                onChange={handleEmployeeSelect}
-              >
-                <option value="">Choose employee</option>
-                {employees.map((employee) => (
-                  <option key={employee.id} value={employee.id}>
-                    {employee.name} - {employee.email}
-                  </option>
-                ))}
-              </select>
-            </div>
+        {msg ? (
+          <div style={isError ? styles.errorBox : styles.successBox}>{msg}</div>
+        ) : null}
 
-            <div className="form-group">
-              <label>Select Template</label>
-              <select
-                name="templateType"
-                value={form.templateType}
-                onChange={handleTemplateSelect}
-              >
-                <option value="">Choose template</option>
-                {templates.map((template) => (
-                  <option key={template.id} value={template.type}>
-                    {template.name} ({template.type})
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
+        <form onSubmit={handleSubmit} style={styles.form}>
+          <input
+            type="email"
+            name="to"
+            placeholder="Recipient Email"
+            value={form.to}
+            onChange={handleChange}
+            style={styles.input}
+            required
+          />
 
-          <div className="form-group full-width">
-            <label>To</label>
+          <input
+            type="text"
+            name="subject"
+            placeholder="Subject"
+            value={form.subject}
+            onChange={handleChange}
+            style={styles.input}
+            required
+          />
+
+          <textarea
+            name="message"
+            placeholder="Message"
+            value={form.message}
+            onChange={handleChange}
+            style={styles.textarea}
+            required
+          />
+
+          {mode === "schedule" && (
             <input
-              type="email"
-              name="to"
-              placeholder="Enter receiver email"
-              value={form.to}
+              type="datetime-local"
+              name="scheduledAt"
+              value={form.scheduledAt}
               onChange={handleChange}
+              style={styles.input}
+              required
             />
-          </div>
+          )}
 
-          <div className="form-group full-width">
-            <label>Subject</label>
-            <input
-              type="text"
-              name="subject"
-              placeholder="Email subject"
-              value={form.subject}
-              onChange={handleChange}
-            />
-          </div>
-
-          <div className="form-group full-width">
-            <label>Message / HTML Content</label>
-            <textarea
-              name="message"
-              placeholder="Write your email message"
-              value={form.message}
-              onChange={handleChange}
-              rows="10"
-            />
-          </div>
-
-          <div className="email-action-row">
-            <button type="submit" className="send-btn" disabled={loading}>
-              {loading ? "Sending..." : "Send Email"}
-            </button>
-
-            <button
-              type="button"
-              className="reset-btn"
-              onClick={resetForm}
-              disabled={loading}
-            >
-              Reset
-            </button>
-          </div>
+          <button type="submit" style={styles.submitBtn} disabled={loading}>
+            {loading
+              ? "Please wait..."
+              : mode === "send"
+              ? "Send Email"
+              : "Schedule Email"}
+          </button>
         </form>
       </div>
     </div>
   );
 }
+
+const styles = {
+  page: {
+    padding: "24px",
+    background: "#f6f3ed",
+    minHeight: "100vh",
+  },
+  card: {
+    background: "#fff",
+    borderRadius: "20px",
+    padding: "24px",
+    maxWidth: "720px",
+    boxShadow: "0 10px 25px rgba(0,0,0,0.06)",
+  },
+  heading: {
+    margin: "0 0 20px",
+    fontSize: "30px",
+    color: "#3a2818",
+  },
+  modeWrap: {
+    display: "flex",
+    gap: "12px",
+    marginBottom: "16px",
+    flexWrap: "wrap",
+  },
+  modeBtn: {
+    border: "none",
+    borderRadius: "12px",
+    padding: "12px 18px",
+    fontSize: "15px",
+    fontWeight: 700,
+    cursor: "pointer",
+    background: "#e7e7e7",
+  },
+  activeBtn: {
+    background: "#4263eb",
+    color: "#fff",
+  },
+  successBox: {
+    marginBottom: "14px",
+    padding: "12px 14px",
+    borderRadius: "12px",
+    background: "#d1f5dd",
+    color: "#166534",
+    fontWeight: 600,
+  },
+  errorBox: {
+    marginBottom: "14px",
+    padding: "12px 14px",
+    borderRadius: "12px",
+    background: "#fee2e2",
+    color: "#b91c1c",
+    fontWeight: 600,
+  },
+  form: {
+    display: "grid",
+    gap: "14px",
+  },
+  input: {
+    height: "48px",
+    borderRadius: "12px",
+    border: "1px solid #d4c4a8",
+    padding: "0 14px",
+    fontSize: "15px",
+  },
+  textarea: {
+    minHeight: "140px",
+    borderRadius: "12px",
+    border: "1px solid #d4c4a8",
+    padding: "14px",
+    fontSize: "15px",
+    resize: "vertical",
+  },
+  submitBtn: {
+    border: "none",
+    borderRadius: "12px",
+    height: "50px",
+    background: "#4263eb",
+    color: "#fff",
+    fontSize: "16px",
+    fontWeight: 700,
+    cursor: "pointer",
+  },
+};

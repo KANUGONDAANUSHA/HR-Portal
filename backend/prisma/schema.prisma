@@ -34,23 +34,37 @@ model Template {
 model Event {
   id          Int      @id @default(autoincrement())
   title       String
-  date        DateTime
   description String?
+  eventDate   DateTime
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 }
 
+model AppSetting {
+  id                 Int      @id @default(autoincrement())
+  companyName        String   @default("Nambiar Builders")
+  supportEmail       String   @default("support@nambiarbuilders.com")
+  senderName         String   @default("Nambiar Builders Pvt Ltd")
+  birthdayEnabled    Boolean  @default(true)
+  anniversaryEnabled Boolean  @default(true)
+  welcomeEnabled     Boolean  @default(true)
+  dailyCronTime      String   @default("09:00")
+  theme              String   @default("brown")
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
 model EmailLog {
-  id         Int       @id @default(autoincrement())
-  employeeId Int?
-  employee   Employee? @relation(fields: [employeeId], references: [id])
-  templateId Int?
-  template   String?
-  emailType  String
-  toEmail    String
-  subject    String
-  content    String
-  status     String
-  error      String?
-  sentAt     DateTime  @default(now())
+  id          Int       @id @default(autoincrement())
+  employeeId  Int?
+  to          String
+  subject     String
+  message     String?
+  status      String    @default("scheduled")
+  scheduledAt DateTime?
+  sentAt      DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  employee    Employee? @relation(fields: [employeeId], references: [id])
 }

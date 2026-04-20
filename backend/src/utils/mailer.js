@@ -1,41 +1,53 @@
-import nodemailer from "nodemailer";
+import { createTransporter, getFromAddress } from "../config/mailer.js";
 
-const transporter = nodemailer.createTransport({
-  host: process.env.SMTP_HOST,
-  port: Number(process.env.SMTP_PORT),
-  secure: false,
-  auth: {
-    user: process.env.EMAIL_USER,
-    pass: process.env.EMAIL_PASS,
-  },
-});
-
-// ✅ SAFE VERIFY (no crash / no spam)
-async function verifySMTP() {
+export async function sendEmail({
+  to,
+  subject,
+  html,
+  text,
+  from,
+  cc,
+  bcc,
+}) {
   try {
-    await transporter.verify();
-    console.log("✅ SMTP SERVER IS READY");
-  } catch (error) {
-    console.warn("⚠️ SMTP not configured correctly (email will not send)");
-  }
-}
+    const transporter = createTransporter();
 
-// Run once on startup
-verifySMTP();
+    if (!transporter) {
+      return {
+        success: false,
+        error: "SMTP not configured correctly",
+      };
+    }
 
-export async function sendMail({ to, subject, html }) {
-  try {
+    if (!to || !subject || (!html && !text)) {
+      return {
+        success: false,
+        error: "Missing required email fields",
+      };
+    }
+
     const info = await transporter.sendMail({
-      from: `"Nambiar Builders" <${process.env.EMAIL_USER}>`,
+      from: from || getFromAddress() || process.env.EMAIL_USER,
       to,
       subject,
-      html,
+      html: html || undefined,
+      text: text || undefined,
+      cc: cc || undefined,
+      bcc: bcc || undefined,
     });
 
-    console.log("📧 Email sent:", info.messageId);
-    return info;
+    console.log("✅ Email sent:", info.messageId);
+
+    return {
+      success: true,
+      messageId: info.messageId,
+      response: info.response,
+    };
   } catch (error) {
-    console.error("❌ EMAIL SEND ERROR:", error.message);
-    return null; // don't crash app
+    console.error("SEND EMAIL ERROR:", error.message);
+    return {
+      success: false,
+      error: error.message,
+    };
   }
 }

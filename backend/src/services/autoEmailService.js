@@ -1,162 +1,209 @@
 import prisma from "../config/db.js";
-import { transporter } from "../config/mailer.js";
-import { fillTemplate, getYearsOfService } from "../utils/templateEngine.js";
+import { sendMail } from "../utils/mailer.js";
 
-function isValidDate(dateValue) {
+function isSameMonthDay(dateValue) {
   if (!dateValue) return false;
-  const date = new Date(dateValue);
-  return !Number.isNaN(date.getTime());
-}
 
-function isSameMonthAndDay(dateValue, today) {
-  if (!isValidDate(dateValue)) return false;
+  const today = new Date();
+  const d = new Date(dateValue);
 
-  const date = new Date(dateValue);
+  if (Number.isNaN(d.getTime())) return false;
 
   return (
-    date.getMonth() === today.getMonth() &&
-    date.getDate() === today.getDate()
+    d.getDate() === today.getDate() &&
+    d.getMonth() === today.getMonth()
   );
 }
 
-async function saveEmailLog({
-  employeeId = null,
-  templateId = null,
-  template = null,
-  emailType,
-  toEmail,
-  subject,
-  content,
-  status,
-  error = null,
-}) {
+function fillTemplate(content, employee) {
+  return String(content || "")
+    .replace(/{{\s*name\s*}}/gi, employee.name || "")
+    .replace(/{{\s*employeeName\s*}}/gi, employee.name || "")
+    .replace(/{{\s*department\s*}}/gi, employee.department || "")
+    .replace(/{{\s*designation\s*}}/gi, employee.designation || "");
+}
+
+async function getTemplateByType(type, defaultSubject, defaultContent) {
   try {
-    await prisma.emailLog.create({
-      data: {
-        employeeId,
-        templateId,
-        template,
-        emailType,
-        toEmail,
-        subject,
-        content,
-        status,
-        error,
-      },
+    const template = await prisma.template.findFirst({
+      where: { type },
+      orderBy: { id: "desc" },
     });
-  } catch (logError) {
-    console.error("❌ EMAIL LOG SAVE ERROR:", logError.message);
+
+    if (!template) {
+      return {
+        subject: defaultSubject,
+        content: defaultContent,
+      };
+    }
+
+    return {
+      subject: template.subject || defaultSubject,
+      content: template.content || defaultContent,
+    };
+  } catch (error) {
+    console.error("GET TEMPLATE ERROR:", error.message);
+    return {
+      subject: defaultSubject,
+      content: defaultContent,
+    };
   }
 }
 
-async function sendMailAndLog({
-  employee,
-  templateRecord,
-  subject,
-  html,
-  emailType,
-}) {
+async function addQueueLog({ to, subject, status, type }) {
   try {
-    await transporter.sendMail({
-      from: `"${process.env.COMPANY_NAME || "Nambiar Builders"}" <${process.env.EMAIL_USER}>`,
-      to: employee.email,
-      subject,
-      html,
+    await prisma.emailQueue.create({
+      data: {
+        to,
+        subject,
+        status,
+        type,
+      },
     });
-
-    await saveEmailLog({
-      employeeId: employee.id,
-      templateId: templateRecord?.id ?? null,
-      template: templateRecord?.name ?? null,
-      emailType,
-      toEmail: employee.email,
-      subject,
-      content: html,
-      status: "sent",
-    });
-
-    console.log(`✅ ${emailType} email sent to ${employee.email}`);
   } catch (error) {
-    await saveEmailLog({
-      employeeId: employee.id,
-      templateId: templateRecord?.id ?? null,
-      template: templateRecord?.name ?? null,
-      emailType,
-      toEmail: employee.email,
-      subject,
-      content: html,
-      status: "failed",
-      error: error.message,
-    });
-
-    console.error(`❌ ${emailType} email failed for ${employee.email}:`, error.message);
+    console.error("EMAIL QUEUE LOG ERROR:", error.message);
   }
 }
 
 export async function runAutoEmailJob() {
-  console.log("📩 Running auto email job...");
-
   try {
-    const today = new Date();
+    console.log("🚀 Running auto email job...");
 
-    const [employees, birthdayTemplate, anniversaryTemplate] = await Promise.all([
-      prisma.employee.findMany(),
-      prisma.template.findUnique({ where: { type: "birthday" } }),
-      prisma.template.findUnique({ where: { type: "anniversary" } }),
-    ]);
+    const settings = await prisma.appSetting.findFirst({
+      orderBy: { id: "desc" },
+    });
 
-    console.log(`👥 Employees found: ${employees.length}`);
+    const birthdayEnabled = settings?.birthdayEnabled ?? true;
+    const anniversaryEnabled = settings?.anniversaryEnabled ?? true;
 
-    if (!birthdayTemplate) {
-      console.log("⚠️ Birthday template not found");
+    const employees = await prisma.employee.findMany({
+      orderBy: { id: "desc" },
+    });
+
+    if (!employees.length) {
+      return {
+        success: true,
+        message: "No employees found",
+        summary: {
+          checkedEmployees: 0,
+          birthdaySent: 0,
+          anniversarySent: 0,
+          failed: 0,
+        },
+      };
     }
 
-    if (!anniversaryTemplate) {
-      console.log("⚠️ Anniversary template not found");
-    }
+    const birthdayTemplate = await getTemplateByType(
+      "BIRTHDAY",
+      "Happy Birthday 🎉",
+      `
+        <div style="font-family: Arial, sans-serif; padding: 20px;">
+          <h2>Happy Birthday {{name}} 🎂</h2>
+          <p>Wishing you joy, success and happiness.</p>
+          <p><strong>Nambiar Builders Pvt Ltd</strong></p>
+        </div>
+      `
+    );
+
+    const anniversaryTemplate = await getTemplateByType(
+      "ANNIVERSARY",
+      "Happy Work Anniversary 🎉",
+      `
+        <div style="font-family: Arial, sans-serif; padding: 20px;">
+          <h2>Happy Work Anniversary {{name}} 🎉</h2>
+          <p>Thank you for being a valuable part of our organization.</p>
+          <p><strong>Nambiar Builders Pvt Ltd</strong></p>
+        </div>
+      `
+    );
+
+    let birthdaySent = 0;
+    let anniversarySent = 0;
+    let failed = 0;
 
     for (const employee of employees) {
-      if (!employee.email) {
-        console.log(`⚠️ Skipping employee without email: ${employee.name}`);
-        continue;
+      if (!employee.email) continue;
+
+      if (
+        birthdayEnabled &&
+        employee.dateOfBirth &&
+        isSameMonthDay(employee.dateOfBirth)
+      ) {
+        const html = fillTemplate(birthdayTemplate.content, employee);
+
+        const info = await sendMail({
+          to: employee.email,
+          subject: birthdayTemplate.subject,
+          html,
+        });
+
+        if (info) {
+          birthdaySent += 1;
+          await addQueueLog({
+            to: employee.email,
+            subject: birthdayTemplate.subject,
+            status: "SENT",
+            type: "BIRTHDAY",
+          });
+        } else {
+          failed += 1;
+          await addQueueLog({
+            to: employee.email,
+            subject: birthdayTemplate.subject,
+            status: "FAILED",
+            type: "BIRTHDAY",
+          });
+        }
       }
 
-      const templateData = {
-        name: employee.name || "Employee",
-        company: process.env.COMPANY_NAME || "Nambiar Builders",
-        years: getYearsOfService(employee.joiningDate),
-      };
+      if (
+        anniversaryEnabled &&
+        employee.joiningDate &&
+        isSameMonthDay(employee.joiningDate)
+      ) {
+        const html = fillTemplate(anniversaryTemplate.content, employee);
 
-      if (birthdayTemplate && isSameMonthAndDay(employee.dateOfBirth, today)) {
-        const subject = fillTemplate(birthdayTemplate.subject, templateData);
-        const html = fillTemplate(birthdayTemplate.content, templateData);
-
-        await sendMailAndLog({
-          employee,
-          templateRecord: birthdayTemplate,
-          subject,
+        const info = await sendMail({
+          to: employee.email,
+          subject: anniversaryTemplate.subject,
           html,
-          emailType: "birthday",
         });
-      }
 
-      if (anniversaryTemplate && isSameMonthAndDay(employee.joiningDate, today)) {
-        const subject = fillTemplate(anniversaryTemplate.subject, templateData);
-        const html = fillTemplate(anniversaryTemplate.content, templateData);
-
-        await sendMailAndLog({
-          employee,
-          templateRecord: anniversaryTemplate,
-          subject,
-          html,
-          emailType: "anniversary",
-        });
+        if (info) {
+          anniversarySent += 1;
+          await addQueueLog({
+            to: employee.email,
+            subject: anniversaryTemplate.subject,
+            status: "SENT",
+            type: "ANNIVERSARY",
+          });
+        } else {
+          failed += 1;
+          await addQueueLog({
+            to: employee.email,
+            subject: anniversaryTemplate.subject,
+            status: "FAILED",
+            type: "ANNIVERSARY",
+          });
+        }
       }
     }
 
-    console.log("✅ Auto email job finished");
+    return {
+      success: true,
+      message: "Auto email job completed",
+      summary: {
+        checkedEmployees: employees.length,
+        birthdaySent,
+        anniversarySent,
+        failed,
+      },
+    };
   } catch (error) {
-    console.error("❌ AUTO EMAIL JOB ERROR:", error.message);
-    throw error;
+    console.error("AUTO EMAIL JOB ERROR:", error);
+    return {
+      success: false,
+      error: error.message || "Auto email job failed",
+    };
   }
 }

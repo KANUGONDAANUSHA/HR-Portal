@@ -1,280 +1,70 @@
-// // import express from "express";
-// // import prisma from "../config/db.js";
-
-// // const router = express.Router();
-
-// // // GET COUNT
-// // router.get("/count", async (req, res) => {
-// //   try {
-// //     const count = await prisma.employee.count();
-// //     res.json({ count });
-// //   } catch (err) {
-// //     console.error("COUNT ERROR:", err);
-// //     res.status(500).json({ error: err.message });
-// //   }
-// // });
-
-// // // CREATE
-// // router.post("/", async (req, res) => {
-// //   try {
-// //     const {
-// //       employeeId,
-// //       name,
-// //       email,
-// //       department,
-// //       dateOfBirth,
-// //       joiningDate,
-// //     } = req.body;
-
-// //     if (!name || !email || !department || !dateOfBirth || !joiningDate) {
-// //       return res.status(400).json({
-// //         error: "All fields are required",
-// //       });
-// //     }
-
-// //     const dob = new Date(dateOfBirth);
-// //     const doj = new Date(joiningDate);
-
-// //     if (isNaN(dob.getTime()) || isNaN(doj.getTime())) {
-// //       return res.status(400).json({
-// //         error: "Invalid date format",
-// //       });
-// //     }
-
-// //     const data = await prisma.employee.create({
-// //       data: {
-// //         employeeId: employeeId || null,
-// //         name,
-// //         email,
-// //         department,
-// //         dateOfBirth: dob,
-// //         joiningDate: doj,
-// //       },
-// //     });
-
-// //     res.status(201).json(data);
-// //   } catch (err) {
-// //     console.error("CREATE ERROR:", err);
-// //     res.status(500).json({ error: err.message });
-// //   }
-// // });
-
-// // // GET ALL
-// // router.get("/", async (req, res) => {
-// //   try {
-// //     const data = await prisma.employee.findMany({
-// //       orderBy: { id: "desc" },
-// //     });
-// //     res.json(data);
-// //   } catch (err) {
-// //     console.error("GET ALL ERROR:", err);
-// //     res.status(500).json({ error: err.message });
-// //   }
-// // });
-
-// // // UPDATE
-// // router.put("/:id", async (req, res) => {
-// //   try {
-// //     const {
-// //       employeeId,
-// //       name,
-// //       email,
-// //       department,
-// //       dateOfBirth,
-// //       joiningDate,
-// //     } = req.body;
-
-// //     if (!name || !email || !department || !dateOfBirth || !joiningDate) {
-// //       return res.status(400).json({
-// //         error: "All fields are required",
-// //       });
-// //     }
-
-// //     const dob = new Date(dateOfBirth);
-// //     const doj = new Date(joiningDate);
-
-// //     if (isNaN(dob.getTime()) || isNaN(doj.getTime())) {
-// //       return res.status(400).json({
-// //         error: "Invalid date format",
-// //       });
-// //     }
-
-// //     const data = await prisma.employee.update({
-// //       where: { id: Number(req.params.id) },
-// //       data: {
-// //         employeeId: employeeId || null,
-// //         name,
-// //         email,
-// //         department,
-// //         dateOfBirth: dob,
-// //         joiningDate: doj,
-// //       },
-// //     });
-
-// //     res.json(data);
-// //   } catch (err) {
-// //     console.error("UPDATE ERROR:", err);
-// //     res.status(500).json({ error: err.message });
-// //   }
-// // });
-
-// // // DELETE
-// // router.delete("/:id", async (req, res) => {
-// //   try {
-// //     await prisma.employee.delete({
-// //       where: { id: Number(req.params.id) },
-// //     });
-
-// //     res.json({ message: "Deleted successfully" });
-// //   } catch (err) {
-// //     console.error("DELETE ERROR:", err);
-// //     res.status(500).json({ error: err.message });
-// //   }
-// // });
-
-// // // BULK IMPORT
-// // router.post("/bulk", async (req, res) => {
-// //   try {
-// //     const { employees } = req.body;
-
-// //     if (!Array.isArray(employees) || employees.length === 0) {
-// //       return res.status(400).json({ error: "Employees array is required" });
-// //     }
-
-// //     const preparedEmployees = employees
-// //       .filter((emp) => emp.name && emp.email && emp.department && emp.dateOfBirth && emp.joiningDate)
-// //       .map((emp) => ({
-// //         employeeId: emp.employeeId || null,
-// //         name: String(emp.name).trim(),
-// //         email: String(emp.email).trim(),
-// //         department: String(emp.department).trim(),
-// //         dateOfBirth: new Date(emp.dateOfBirth),
-// //         joiningDate: new Date(emp.joiningDate),
-// //       }));
-
-// //     const result = await prisma.employee.createMany({
-// //       data: preparedEmployees,
-// //       skipDuplicates: true,
-// //     });
-
-// //     res.status(201).json({
-// //       success: true,
-// //       message: "Employees imported successfully",
-// //       insertedCount: result.count,
-// //     });
-// //   } catch (err) {
-// //     console.error("BULK IMPORT ERROR:", err);
-// //     res.status(500).json({ error: err.message });
-// //   }
-// // });
-
-// // export default router;
-// import express from "express";
-// import prisma from "../config/db.js";
-// import { transporter } from "../config/mailer.js";
-// import { fillTemplate, getYearsOfService } from "../utils/templateEngine.js";
-
-// const router = express.Router();
-
-// router.get("/", (req, res) => {
-//   res.json({
-//     success: true,
-//     message: "Email route is working. Use POST to send email."
-//   });
-// });
-
-// router.post("/send", async (req, res) => {
-//   try {
-//     const { to, subject, message, templateType, employeeId } = req.body;
-
-//     let finalSubject = subject || "";
-//     let finalMessage = message || "";
-
-//     if (templateType && employeeId) {
-//       const employee = await prisma.employee.findUnique({
-//         where: { id: Number(employeeId) }
-//       });
-
-//       const template = await prisma.template.findUnique({
-//         where: { type: templateType }
-//       });
-
-//       if (!employee || !template) {
-//         return res.status(404).json({
-//           success: false,
-//           error: "Employee or template not found"
-//         });
-//       }
-
-//       const data = {
-//         name: employee.name,
-//         company: process.env.COMPANY_NAME || "Nambiar Builders",
-//         years: getYearsOfService(employee.joiningDate)
-//       };
-
-//       finalSubject = fillTemplate(template.subject, data);
-//       finalMessage = fillTemplate(template.content, data);
-//     }
-
-//     if (!to || !finalSubject || !finalMessage) {
-//       return res.status(400).json({
-//         success: false,
-//         error: "to, subject and message are required"
-//       });
-//     }
-
-//     await transporter.sendMail({
-//       from: `"${process.env.COMPANY_NAME || "Nambiar Builders"}" <${process.env.EMAIL_USER}>`,
-//       to,
-//       subject: finalSubject,
-//       html: finalMessage
-//     });
-
-//     res.json({
-//       success: true,
-//       message: "Email sent successfully"
-//     });
-//   } catch (error) {
-//     res.status(500).json({
-//       success: false,
-//       error: error.message
-//     });
-//   }
-// });
-
-// router.get("/logs", async (req, res) => {
-//   try {
-//     const logs = await prisma.emailLog.findMany({
-//       orderBy: { sentAt: "desc" }
-//     });
-
-//     res.json(logs);
-//   } catch (error) {
-//     res.status(500).json({
-//       success: false,
-//       error: error.message
-//     });
-//   }
-// });
-
-// export default router;
 import express from "express";
 import prisma from "../config/db.js";
 
 const router = express.Router();
 
-// GET COUNT
-router.get("/count", async (req, res) => {
+function parseDate(value) {
+  if (!value) return null;
+
+  // Excel numeric date support
+  if (typeof value === "number") {
+    const excelEpoch = new Date(Date.UTC(1899, 11, 30));
+    const date = new Date(excelEpoch.getTime() + value * 86400000);
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
+
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+// GET all employees
+router.get("/", async (req, res) => {
   try {
-    const count = await prisma.employee.count();
-    res.json({ count });
-  } catch (err) {
-    console.error("COUNT ERROR:", err);
-    res.status(500).json({ error: err.message });
+    const employees = await prisma.employee.findMany({
+      orderBy: { createdAt: "desc" },
+    });
+
+    res.json({
+      success: true,
+      data: employees,
+    });
+  } catch (error) {
+    console.error("GET EMPLOYEES ERROR:", error);
+    res.status(500).json({
+      success: false,
+      error: "Failed to fetch employees",
+    });
   }
 });
 
-// CREATE
+// GET employee by id
+router.get("/:id", async (req, res) => {
+  try {
+    const employee = await prisma.employee.findUnique({
+      where: { id: Number(req.params.id) },
+    });
+
+    if (!employee) {
+      return res.status(404).json({
+        success: false,
+        error: "Employee not found",
+      });
+    }
+
+    res.json({
+      success: true,
+      data: employee,
+    });
+  } catch (error) {
+    console.error("GET EMPLOYEE ERROR:", error);
+    res.status(500).json({
+      success: false,
+      error: "Failed to fetch employee",
+    });
+  }
+});
+
+// ADD single employee
 router.post("/", async (req, res) => {
   try {
     const {
@@ -287,56 +77,153 @@ router.post("/", async (req, res) => {
       joiningDate,
     } = req.body;
 
-    if (!name || !email || !department || !dateOfBirth || !joiningDate) {
+    if (!name || !email) {
       return res.status(400).json({
-        error: "All fields are required",
+        success: false,
+        error: "Name and email are required",
       });
     }
 
-    const dob = new Date(dateOfBirth);
-    const doj = new Date(joiningDate);
+    const existingEmail = await prisma.employee.findUnique({
+      where: { email },
+    });
 
-    if (isNaN(dob.getTime()) || isNaN(doj.getTime())) {
+    if (existingEmail) {
       return res.status(400).json({
-        error: "Invalid date format",
+        success: false,
+        error: "Email already exists",
       });
     }
 
-    const data = await prisma.employee.create({
+    if (employeeId) {
+      const existingEmployeeId = await prisma.employee.findFirst({
+        where: { employeeId },
+      });
+
+      if (existingEmployeeId) {
+        return res.status(400).json({
+          success: false,
+          error: "Employee ID already exists",
+        });
+      }
+    }
+
+    const employee = await prisma.employee.create({
       data: {
         employeeId: employeeId || null,
         name,
         email,
-        department,
+        department: department || null,
         designation: designation || null,
-        dateOfBirth: dob,
-        joiningDate: doj,
+        dateOfBirth: parseDate(dateOfBirth),
+        joiningDate: parseDate(joiningDate),
       },
     });
 
-    res.status(201).json(data);
-  } catch (err) {
-    console.error("CREATE ERROR:", err);
-    res.status(500).json({ error: err.message });
-  }
-});
-
-// GET ALL
-router.get("/", async (req, res) => {
-  try {
-    const data = await prisma.employee.findMany({
-      orderBy: { id: "desc" },
+    res.status(201).json({
+      success: true,
+      message: "Employee added successfully",
+      data: employee,
     });
-    res.json(data);
-  } catch (err) {
-    console.error("GET ALL ERROR:", err);
-    res.status(500).json({ error: err.message });
+  } catch (error) {
+    console.error("ADD EMPLOYEE ERROR:", error);
+    res.status(500).json({
+      success: false,
+      error: "Failed to add employee",
+    });
   }
 });
 
-// UPDATE
+// IMPORT employees
+router.post("/import", async (req, res) => {
+  try {
+    const rows = req.body?.employees;
+
+    if (!Array.isArray(rows) || rows.length === 0) {
+      return res.status(400).json({
+        success: false,
+        error: "Employees array is required",
+      });
+    }
+
+    let added = 0;
+    let skipped = 0;
+    const errors = [];
+
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+
+      const employeeId = row.employeeId?.toString().trim() || null;
+      const name = row.name?.toString().trim();
+      const email = row.email?.toString().trim().toLowerCase();
+      const department = row.department?.toString().trim() || null;
+      const designation = row.designation?.toString().trim() || null;
+      const dateOfBirth = parseDate(row.dateOfBirth);
+      const joiningDate = parseDate(row.joiningDate);
+
+      if (!name || !email) {
+        skipped++;
+        errors.push(`Row ${i + 1}: name and email are required`);
+        continue;
+      }
+
+      const existingEmail = await prisma.employee.findUnique({
+        where: { email },
+      });
+
+      if (existingEmail) {
+        skipped++;
+        errors.push(`Row ${i + 1}: email already exists (${email})`);
+        continue;
+      }
+
+      if (employeeId) {
+        const existingEmployeeId = await prisma.employee.findFirst({
+          where: { employeeId },
+        });
+
+        if (existingEmployeeId) {
+          skipped++;
+          errors.push(`Row ${i + 1}: employeeId already exists (${employeeId})`);
+          continue;
+        }
+      }
+
+      await prisma.employee.create({
+        data: {
+          employeeId,
+          name,
+          email,
+          department,
+          designation,
+          dateOfBirth,
+          joiningDate,
+        },
+      });
+
+      added++;
+    }
+
+    return res.json({
+      success: true,
+      message: "Employee import completed",
+      added,
+      skipped,
+      errors,
+    });
+  } catch (error) {
+    console.error("IMPORT EMPLOYEES ERROR:", error);
+    return res.status(500).json({
+      success: false,
+      error: "Failed to import employees",
+    });
+  }
+});
+
+// UPDATE employee
 router.put("/:id", async (req, res) => {
   try {
+    const id = Number(req.params.id);
     const {
       employeeId,
       name,
@@ -347,96 +234,100 @@ router.put("/:id", async (req, res) => {
       joiningDate,
     } = req.body;
 
-    if (!name || !email || !department || !dateOfBirth || !joiningDate) {
-      return res.status(400).json({
-        error: "All fields are required",
+    const existing = await prisma.employee.findUnique({
+      where: { id },
+    });
+
+    if (!existing) {
+      return res.status(404).json({
+        success: false,
+        error: "Employee not found",
       });
     }
 
-    const dob = new Date(dateOfBirth);
-    const doj = new Date(joiningDate);
-
-    if (isNaN(dob.getTime()) || isNaN(doj.getTime())) {
-      return res.status(400).json({
-        error: "Invalid date format",
+    if (email && email !== existing.email) {
+      const emailExists = await prisma.employee.findUnique({
+        where: { email },
       });
+
+      if (emailExists) {
+        return res.status(400).json({
+          success: false,
+          error: "Email already exists",
+        });
+      }
     }
 
-    const data = await prisma.employee.update({
-      where: { id: Number(req.params.id) },
+    if (employeeId && employeeId !== existing.employeeId) {
+      const empIdExists = await prisma.employee.findFirst({
+        where: { employeeId },
+      });
+
+      if (empIdExists) {
+        return res.status(400).json({
+          success: false,
+          error: "Employee ID already exists",
+        });
+      }
+    }
+
+    const updated = await prisma.employee.update({
+      where: { id },
       data: {
         employeeId: employeeId || null,
-        name,
-        email,
-        department,
+        name: name || existing.name,
+        email: email || existing.email,
+        department: department || null,
         designation: designation || null,
-        dateOfBirth: dob,
-        joiningDate: doj,
+        dateOfBirth: parseDate(dateOfBirth),
+        joiningDate: parseDate(joiningDate),
       },
     });
 
-    res.json(data);
-  } catch (err) {
-    console.error("UPDATE ERROR:", err);
-    res.status(500).json({ error: err.message });
+    res.json({
+      success: true,
+      message: "Employee updated successfully",
+      data: updated,
+    });
+  } catch (error) {
+    console.error("UPDATE EMPLOYEE ERROR:", error);
+    res.status(500).json({
+      success: false,
+      error: "Failed to update employee",
+    });
   }
 });
 
-// DELETE
+// DELETE employee
 router.delete("/:id", async (req, res) => {
   try {
-    await prisma.employee.delete({
-      where: { id: Number(req.params.id) },
+    const id = Number(req.params.id);
+
+    const existing = await prisma.employee.findUnique({
+      where: { id },
     });
 
-    res.json({ message: "Deleted successfully" });
-  } catch (err) {
-    console.error("DELETE ERROR:", err);
-    res.status(500).json({ error: err.message });
-  }
-});
-
-// BULK IMPORT
-router.post("/bulk", async (req, res) => {
-  try {
-    const { employees } = req.body;
-
-    if (!Array.isArray(employees) || employees.length === 0) {
-      return res.status(400).json({ error: "Employees array is required" });
+    if (!existing) {
+      return res.status(404).json({
+        success: false,
+        error: "Employee not found",
+      });
     }
 
-    const preparedEmployees = employees
-      .filter(
-        (emp) =>
-          emp.name &&
-          emp.email &&
-          emp.department &&
-          emp.dateOfBirth &&
-          emp.joiningDate
-      )
-      .map((emp) => ({
-        employeeId: emp.employeeId || null,
-        name: String(emp.name).trim(),
-        email: String(emp.email).trim(),
-        department: String(emp.department).trim(),
-        designation: emp.designation ? String(emp.designation).trim() : null,
-        dateOfBirth: new Date(emp.dateOfBirth),
-        joiningDate: new Date(emp.joiningDate),
-      }));
-
-    const result = await prisma.employee.createMany({
-      data: preparedEmployees,
-      skipDuplicates: true,
+    await prisma.employee.delete({
+      where: { id },
     });
 
-    res.status(201).json({
+    res.json({
       success: true,
-      message: "Employees imported successfully",
-      insertedCount: result.count,
+      message: "Employee deleted successfully",
     });
-  } catch (err) {
-    console.error("BULK IMPORT ERROR:", err);
-    res.status(500).json({ error: err.message });
+  } catch (error) {
+    console.error("DELETE EMPLOYEE ERROR:", error);
+    res.status(500).json({
+      success: false,
+      error: "Failed to delete employee",
+    });
   }
 });
 

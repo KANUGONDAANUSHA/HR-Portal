@@ -1,236 +1,141 @@
 import { useEffect, useState } from "react";
-import toast from "react-hot-toast";
-import {
-  Send,
-  Clock3,
-  Mail,
-  CheckCircle2,
-  XCircle,
-  RefreshCcw,
-} from "lucide-react";
-import "./EmailQueue.css";
+import API from "../api/api";
 
 export default function EmailQueue() {
-  const [queue, setQueue] = useState([]);
   const [summary, setSummary] = useState({
     scheduled: 0,
     sent: 0,
     delivered: 0,
     failed: 0,
-    total: 0,
   });
+
+  const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [sendingScheduled, setSendingScheduled] = useState(false);
+  const [error, setError] = useState("");
 
-  const API_BASE = "http://localhost:5000";
-
-  useEffect(() => {
-    refreshQueue();
-  }, []);
-
-  const safeJson = async (res) => {
-    const text = await res.text();
-
-    try {
-      return JSON.parse(text);
-    } catch (error) {
-      console.error("RAW RESPONSE:", text);
-      throw new Error("Server did not return valid JSON");
-    }
-  };
-
-  const refreshQueue = async () => {
+  const loadQueue = async () => {
     try {
       setLoading(true);
+      setError("");
 
-      const [queueRes, summaryRes] = await Promise.all([
-        fetch(`${API_BASE}/api/email-queue`),
-        fetch(`${API_BASE}/api/email-queue/summary`),
-      ]);
+      const res = await API.get("/api/email-queue");
 
-      const queueData = await safeJson(queueRes);
-      const summaryData = await safeJson(summaryRes);
+      setSummary(
+        res.data?.summary || {
+          scheduled: 0,
+          sent: 0,
+          delivered: 0,
+          failed: 0,
+        }
+      );
 
-      if (!queueRes.ok) {
-        throw new Error(queueData.error || "Failed to load queue");
-      }
-
-      if (!summaryRes.ok) {
-        throw new Error(summaryData.error || "Failed to load queue summary");
-      }
-
-      setQueue(Array.isArray(queueData) ? queueData : []);
-      setSummary({
-        scheduled: Number(summaryData.scheduled || 0),
-        sent: Number(summaryData.sent || 0),
-        delivered: Number(summaryData.delivered || 0),
-        failed: Number(summaryData.failed || 0),
-        total: Number(summaryData.total || 0),
-      });
-    } catch (error) {
-      console.error("LOAD QUEUE ERROR:", error);
-      toast.error(error.message || "Failed to load email queue");
-      setQueue([]);
+      setLogs(Array.isArray(res.data?.logs) ? res.data.logs : []);
+    } catch (err) {
+      console.error("EMAIL QUEUE ERROR:", err);
+      setError(err?.response?.data?.error || "Failed to load email queue");
       setSummary({
         scheduled: 0,
         sent: 0,
         delivered: 0,
         failed: 0,
-        total: 0,
       });
+      setLogs([]);
     } finally {
       setLoading(false);
     }
   };
 
-  const handleSendScheduled = async () => {
-    try {
-      setSendingScheduled(true);
-
-      const res = await fetch(`${API_BASE}/api/email-queue/send-scheduled`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-      });
-
-      const data = await safeJson(res);
-
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to send scheduled emails");
-      }
-
-      toast.success(data.message || "Scheduled emails processed");
-      await refreshQueue();
-    } catch (error) {
-      console.error("SEND SCHEDULED ERROR:", error);
-      toast.error(error.message || "Failed to send scheduled emails");
-    } finally {
-      setSendingScheduled(false);
-    }
-  };
-
-  const formatDateTime = (value) => {
-    if (!value) return "-";
-
-    const date = new Date(value);
-
-    if (Number.isNaN(date.getTime())) return "-";
-
-    return date.toLocaleString();
-  };
+  useEffect(() => {
+    loadQueue();
+  }, []);
 
   return (
-    <div className="email-queue-page">
-      <div className="email-queue-header">
+    <div style={styles.container}>
+      <div style={styles.headerRow}>
         <div>
-          <h1 className="queue-title">Email Queue</h1>
-          <p className="queue-subtext">Track all outgoing emails</p>
+          <h1 style={styles.title}>Email Queue</h1>
+          <p style={styles.subtitle}>Track scheduled and sent emails</p>
         </div>
 
-        <div className="queue-header-actions">
-          <button
-            type="button"
-            className="secondary-btn"
-            onClick={refreshQueue}
-            disabled={loading}
-          >
-            <RefreshCcw size={18} />
-            <span>{loading ? "Refreshing..." : "Refresh"}</span>
-          </button>
+        <button style={styles.refreshBtn} onClick={loadQueue}>
+          Refresh
+        </button>
+      </div>
 
-          <button
-            type="button"
-            className="send-btn"
-            onClick={handleSendScheduled}
-            disabled={sendingScheduled}
-          >
-            <Send size={18} />
-            <span>
-              {sendingScheduled
-                ? "Sending..."
-                : `Send ${summary.scheduled} Scheduled`}
-            </span>
-          </button>
+      {error ? <div style={styles.errorBox}>{error}</div> : null}
+
+      <div style={styles.cards}>
+        <div style={styles.card}>
+          <h3 style={styles.cardTitle}>Scheduled</h3>
+          <p style={styles.cardValue}>{summary.scheduled}</p>
+        </div>
+
+        <div style={styles.card}>
+          <h3 style={styles.cardTitle}>Sent</h3>
+          <p style={styles.cardValue}>{summary.sent}</p>
+        </div>
+
+        <div style={styles.card}>
+          <h3 style={styles.cardTitle}>Delivered</h3>
+          <p style={styles.cardValue}>{summary.delivered}</p>
+        </div>
+
+        <div style={styles.card}>
+          <h3 style={styles.cardTitle}>Failed</h3>
+          <p style={styles.cardValue}>{summary.failed}</p>
         </div>
       </div>
 
-      <div className="queue-stats">
-        <div className="stat-card">
-          <div className="stat-icon scheduled-bg">
-            <Clock3 size={22} />
-          </div>
-          <p className="stat-label">Scheduled</p>
-          <h2 className="stat-value">{loading ? "..." : summary.scheduled}</h2>
-        </div>
-
-        <div className="stat-card">
-          <div className="stat-icon sent-bg">
-            <Mail size={22} />
-          </div>
-          <p className="stat-label">Sent</p>
-          <h2 className="stat-value">{loading ? "..." : summary.sent}</h2>
-        </div>
-
-        <div className="stat-card">
-          <div className="stat-icon delivered-bg">
-            <CheckCircle2 size={22} />
-          </div>
-          <p className="stat-label">Delivered</p>
-          <h2 className="stat-value">{loading ? "..." : summary.delivered}</h2>
-        </div>
-
-        <div className="stat-card">
-          <div className="stat-icon failed-bg">
-            <XCircle size={22} />
-          </div>
-          <p className="stat-label">Failed</p>
-          <h2 className="stat-value">{loading ? "..." : summary.failed}</h2>
-        </div>
-      </div>
-
-      <div className="queue-table-card">
-        <div className="queue-table-top">
-          <h2 className="table-title">Email Log List</h2>
-          <p className="table-total">
-            Total Records: <strong>{loading ? "..." : summary.total}</strong>
-          </p>
-        </div>
+      <div style={styles.historyBox}>
+        <h2 style={styles.historyTitle}>Queue History</h2>
 
         {loading ? (
-          <p className="empty-text">Loading queue...</p>
-        ) : queue.length === 0 ? (
-          <p className="empty-text">No email logs found.</p>
+          <p style={styles.emptyText}>Loading...</p>
+        ) : logs.length === 0 ? (
+          <p style={styles.emptyText}>No email logs found</p>
         ) : (
-          <div className="table-wrapper">
-            <table className="queue-table">
+          <div style={styles.tableWrap}>
+            <table style={styles.table}>
               <thead>
                 <tr>
-                  <th>ID</th>
-                  <th>Employee</th>
-                  <th>To</th>
-                  <th>Subject</th>
-                  <th>Type</th>
-                  <th>Status</th>
-                  <th>Sent At</th>
-                  <th>Error</th>
+                  <th style={styles.th}>To</th>
+                  <th style={styles.th}>Subject</th>
+                  <th style={styles.th}>Status</th>
+                  <th style={styles.th}>Scheduled At</th>
+                  <th style={styles.th}>Created At</th>
                 </tr>
               </thead>
               <tbody>
-                {queue.map((item) => (
+                {logs.map((item) => (
                   <tr key={item.id}>
-                    <td>{item.id}</td>
-                    <td>{item.employeeName || "-"}</td>
-                    <td>{item.to || "-"}</td>
-                    <td>{item.subject || "-"}</td>
-                    <td className="capitalize">{item.type || "-"}</td>
-                    <td>
-                      <span className={`status-badge ${item.status}`}>
-                        {item.status}
+                    <td style={styles.td}>{item.to || "-"}</td>
+                    <td style={styles.td}>{item.subject || "-"}</td>
+                    <td style={styles.td}>
+                      <span
+                        style={{
+                          ...styles.statusBadge,
+                          ...(item.status === "failed"
+                            ? styles.failed
+                            : item.status === "delivered"
+                            ? styles.delivered
+                            : item.status === "sent"
+                            ? styles.sent
+                            : styles.scheduled),
+                        }}
+                      >
+                        {item.status || "-"}
                       </span>
                     </td>
-                    <td>{formatDateTime(item.sentAt)}</td>
-                    <td>{item.error || "-"}</td>
+                    <td style={styles.td}>
+                      {item.scheduledAt
+                        ? new Date(item.scheduledAt).toLocaleString()
+                        : "-"}
+                    </td>
+                    <td style={styles.td}>
+                      {item.createdAt
+                        ? new Date(item.createdAt).toLocaleString()
+                        : "-"}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -241,3 +146,133 @@ export default function EmailQueue() {
     </div>
   );
 }
+
+const styles = {
+  container: {
+    padding: "30px",
+    background: "#f4f1eb",
+    minHeight: "100vh",
+  },
+  headerRow: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: "24px",
+    flexWrap: "wrap",
+    gap: "12px",
+  },
+  title: {
+    fontSize: "48px",
+    fontWeight: "800",
+    color: "#8b3c00",
+    margin: 0,
+  },
+  subtitle: {
+    fontSize: "18px",
+    color: "#67728a",
+    marginTop: "8px",
+  },
+  refreshBtn: {
+    background: "#4f5ef7",
+    color: "#fff",
+    border: "none",
+    borderRadius: "18px",
+    padding: "18px 30px",
+    fontSize: "18px",
+    fontWeight: "700",
+    cursor: "pointer",
+  },
+  errorBox: {
+    background: "#cf2e2e",
+    color: "#fff",
+    padding: "18px 24px",
+    borderRadius: "20px",
+    fontSize: "18px",
+    fontWeight: "700",
+    marginBottom: "24px",
+  },
+  cards: {
+    display: "grid",
+    gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+    gap: "24px",
+    marginBottom: "30px",
+  },
+  card: {
+    background: "#fff",
+    borderRadius: "26px",
+    padding: "30px",
+    boxShadow: "0 8px 20px rgba(0,0,0,0.06)",
+    textAlign: "center",
+  },
+  cardTitle: {
+    fontSize: "22px",
+    color: "#344054",
+    marginBottom: "18px",
+  },
+  cardValue: {
+    fontSize: "56px",
+    fontWeight: "800",
+    color: "#101828",
+    margin: 0,
+  },
+  historyBox: {
+    background: "#fff",
+    borderRadius: "26px",
+    padding: "30px",
+    boxShadow: "0 8px 20px rgba(0,0,0,0.06)",
+  },
+  historyTitle: {
+    fontSize: "28px",
+    fontWeight: "800",
+    marginBottom: "24px",
+    color: "#2b1b12",
+  },
+  emptyText: {
+    color: "#667085",
+    fontSize: "18px",
+  },
+  tableWrap: {
+    overflowX: "auto",
+  },
+  table: {
+    width: "100%",
+    borderCollapse: "collapse",
+  },
+  th: {
+    textAlign: "left",
+    padding: "14px",
+    borderBottom: "1px solid #e5e7eb",
+    color: "#344054",
+    fontSize: "15px",
+  },
+  td: {
+    padding: "14px",
+    borderBottom: "1px solid #f0f2f5",
+    color: "#101828",
+    fontSize: "14px",
+  },
+  statusBadge: {
+    padding: "6px 12px",
+    borderRadius: "999px",
+    fontSize: "13px",
+    fontWeight: "700",
+    textTransform: "capitalize",
+    display: "inline-block",
+  },
+  scheduled: {
+    background: "#fff4cc",
+    color: "#946200",
+  },
+  sent: {
+    background: "#dbeafe",
+    color: "#1d4ed8",
+  },
+  delivered: {
+    background: "#dcfce7",
+    color: "#15803d",
+  },
+  failed: {
+    background: "#fee2e2",
+    color: "#b91c1c",
+  },
+};
